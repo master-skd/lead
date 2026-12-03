@@ -31,6 +31,14 @@ esac
 if [[ "$BASELINE" == true ]]; then
     SINGLE_PATH=false; MULTIMODAL=false; MODES=1; SELECT_CONF=false
 fi
+# Ablation: same K-route/K-speed hidden planner, but no Qwen tokens (navigation + speed only).
+NO_QWEN=${P8_NO_QWEN:-false}
+case "$NO_QWEN" in
+    true) [[ "$BASELINE" == false && "$SINGLE_PATH" == false ]] || {
+              echo 'P8_NO_QWEN requires the K-mode planner (not baseline/single-path)' >&2; exit 1; } ;;
+    false) ;;
+    *) echo 'P8_NO_QWEN must be true or false' >&2; exit 1 ;;
+esac
 IFS=',' read -r -a DEVICES <<< "$GPUS"
 for value in "$BATCH_SIZE" "$WORKERS" "$EPOCHS" "${P8_QWEN_MICROBATCH:-8}"; do
     [[ "$value" =~ ^[1-9][0-9]*$ ]] || { echo "batch/workers/epochs/microbatch must be positive integers" >&2; exit 1; }
@@ -45,6 +53,11 @@ if [[ "$BASELINE" == true ]]; then
     CACHE_DIR=""
     HIDDEN_DIM=2560
     FRAME_FRACTION=${P8_FRAME_FRACTION:-0.1}
+    SAMPLE_SEED=${P8_SAMPLE_SEED:-2026}
+elif [[ "$NO_QWEN" == true ]]; then
+    CACHE_DIR=""
+    HIDDEN_DIM=2560
+    FRAME_FRACTION=${P8_FRAME_FRACTION:-1.0}
     SAMPLE_SEED=${P8_SAMPLE_SEED:-2026}
 elif [[ -n "$CACHE_DIR" ]]; then
     read -r HIDDEN_DIM FRAME_FRACTION SAMPLE_SEED < <("$LEAD_PYTHON" - "$CACHE_DIR" <<'PYMETA'
@@ -72,8 +85,8 @@ PYMETA
 fi
 if [[ "${P8_PREFLIGHT_ONLY:-0}" == 1 ]]; then
     SOURCE=${CACHE_DIR:-online}
-    [[ "$BASELINE" == false ]] || SOURCE=disabled
-    echo "P8 preflight OK: cache=$SOURCE hidden_dim=$HIDDEN_DIM fraction=$FRAME_FRACTION seed=$SAMPLE_SEED single_path=$SINGLE_PATH baseline=$BASELINE manifest=$FRAME_MANIFEST"
+    [[ "$BASELINE" == false && "$NO_QWEN" == false ]] || SOURCE=disabled
+    echo "P8 preflight OK: cache=$SOURCE hidden_dim=$HIDDEN_DIM fraction=$FRAME_FRACTION seed=$SAMPLE_SEED single_path=$SINGLE_PATH baseline=$BASELINE no_qwen=$NO_QWEN manifest=$FRAME_MANIFEST"
     exit 0
 fi
 mkdir -p "$LOGDIR"
@@ -91,7 +104,7 @@ export LEAD_PROJECT_ROOT="$PWD"
 export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
 # Start synchronously for the first experiment. Optional ordered one-batch overlap.
 export P8_HIDDEN_PREFETCH=${P8_HIDDEN_PREFETCH:-0}
-if [[ -z "$CACHE_DIR" && "$BASELINE" == false ]]; then
+if [[ -z "$CACHE_DIR" && "$BASELINE" == false && "$NO_QWEN" == false ]]; then
 for ((i=0; i<${#DEVICES[@]}; i++)); do
     CUDA_VISIBLE_DEVICES="${DEVICES[$i]}" "$QWEN_PYTHON" -u -m lead.inference.qwendrive_hidden_service \
         --model "$QWEN_MODEL" --socket "$socket_dir/rank$i.sock" \
@@ -117,6 +130,7 @@ continue_failed_training=${P8_RESUME:-false} \
 image_encoder_pretrained=false use_planning_decoder=true freeze_backbone=false \
 planner_frame_manifest=$FRAME_MANIFEST \
 use_hidden_intent_planner=$USE_HIDDEN hidden_intent_single_path=$SINGLE_PATH use_semantic_intent_planner=false \
+hidden_intent_no_qwen=$NO_QWEN \
 hidden_intent_socket_dir=$socket_dir qwendrive_hidden_dim=$HIDDEN_DIM hidden_intent_cache=${CACHE_DIR:-null} \
 hidden_intent_cache_perturbated=${P8_HIDDEN_CACHE_PERTURBATED:-null} \
 hidden_intent_frame_fraction=$FRAME_FRACTION hidden_intent_sample_seed=$SAMPLE_SEED \

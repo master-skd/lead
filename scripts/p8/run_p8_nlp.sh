@@ -19,5 +19,6 @@ case "${1:-}" in
         P8_HIDDEN_MANIFEST=${P8_HIDDEN_MANIFEST:-data/p8/hidden_manifest_full_perturbated.jsonl} \
         exec bash scripts/p8/extract_p8_hidden_cache.sh ;;
     train-full) exec bash scripts/p8/train_p8_full.sh ;;
-    *) echo 'Usage: bash scripts/p8/run_p8_nlp.sh {extract|extract-full|extract-full-perturbated|train|train-single|train-baseline|train-full}' >&2; exit 2 ;;
+    train-full-noqwen) P8_NO_QWEN=true exec bash scripts/p8/train_p8_full.sh ;;
+    *) echo 'Usage: bash scripts/p8/run_p8_nlp.sh {extract|extract-full|extract-full-perturbated|train|train-single|train-baseline|train-full|train-full-noqwen}' >&2; exit 2 ;;
 esac

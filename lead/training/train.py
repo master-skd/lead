@@ -123,7 +123,11 @@ class Trainer:
             if (self.config.use_semantic_intent_planner or self.config.online_joint_training
                     or self.config.use_vlm_intent):
                 raise ValueError("P8 hidden training must bypass P6 and P7 AR services")
-            if self.config.hidden_intent_cache:
+            if self.config.hidden_intent_no_qwen:
+                if self.config.hidden_intent_cache or self.config.hidden_intent_cache_perturbated:
+                    raise ValueError("hidden_intent_no_qwen must not read a Qwen hidden cache")
+                LOG.info("P8 no-Qwen ablation: K-mode planner conditioned on navigation and speed only")
+            elif self.config.hidden_intent_cache:
                 from lead.tfv6.hidden_state_cache import HiddenStateCache
                 if self.config.use_sensor_perburtation and not self.config.hidden_intent_cache_perturbated:
                     raise ValueError("Sensor perturbation with a P8 hidden cache requires hidden_intent_cache_perturbated")

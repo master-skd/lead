@@ -1004,6 +1004,8 @@ class TrainingConfig(BaseConfig):
     use_hidden_intent_planner = False
     planner_frame_manifest = None  # Fixed image-key subset for a planner-only control experiment.
     hidden_intent_single_path = False  # Original LEAD query layout, heads and direct expert losses.
+    # Ablation: keep the K-route/K-speed hidden planner but drop Qwen tokens (no cache/service).
+    hidden_intent_no_qwen = False
     qwendrive_hidden_dim = 2560  # validated against the actual service output
     hidden_intent_attention_heads = 4
     hidden_intent_socket_dir = "/tmp/lead_p8_hidden"

@@ -96,3 +96,40 @@ def test_single_config_and_live_validation_need_no_mode_selection():
     wrong=config(True);wrong.multimodal_planner=True;wrong.multimodal_target_speed=True
     with pytest.raises(ValueError,match='original single route/speed'):
         PlanningDecoder(8,wrong,torch.device('cpu'))
+
+
+def kmode_config(no_qwen):
+    cfg=config(True)
+    cfg.hidden_intent_single_path=False
+    cfg.multimodal_planner=True
+    cfg.multimodal_planner_k=3
+    cfg.multimodal_target_speed=True
+    cfg.route_select_by_conf=True
+    cfg.hidden_intent_no_qwen=no_qwen
+    return cfg
+
+
+def test_no_qwen_ablation_matches_p8_except_qwen_modules_and_trains_all_parameters():
+    full=PlanningDecoder(8,kmode_config(False),torch.device('cpu'))
+    cfg=kmode_config(True)
+    ablation=PlanningDecoder(8,cfg,torch.device('cpu')).train()
+    qwen_only={k for k in full.state_dict() if k not in ablation.state_dict()}
+    assert qwen_only and all(k.startswith(('hidden_intent_encoder.adapter','hidden_intent_encoder.view_embedding',
+        'hidden_intent_encoder.query_norm','hidden_intent_encoder.cross_attention')) for k in qwen_only)
+    assert set(ablation.state_dict())<=set(full.state_dict())
+    sample=data(cfg)
+    for key in ('qwen_hidden','qwen_token_mask','qwen_view_ids'):sample.pop(key)
+    outputs=ablation(torch.randn(2,8,4,4),None,None,sample,{})
+    assert sample['route_multimodal'].shape==(2,3,3,2)
+    prediction=SimpleNamespace(pred_route=outputs[0],pred_future_waypoints=outputs[1],
+        pred_target_speed_distribution=outputs[2],pred_target_speed_scalar=outputs[3],pred_headings=outputs[4])
+    losses={};ablation.compute_loss(prediction,sample,losses,{})
+    sum(losses.values()).backward()
+    unused=[n for n,p in ablation.named_parameters() if p.grad is None]
+    assert not unused, unused
+
+
+def test_no_qwen_rejected_outside_kmode_hidden_planner():
+    cfg=config(True);cfg.hidden_intent_no_qwen=True
+    with pytest.raises(ValueError,match='no_qwen'):
+        PlanningDecoder(8,cfg,torch.device('cpu'))

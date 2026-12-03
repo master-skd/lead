@@ -289,3 +289,17 @@ def test_negative_speed_still_reaches_official_processor():
     image = Image.new('RGB', (1152,384))
     inputs, mask, views = pack_inputs(Processor(), [image], ['follow_lane'], [-0.1025])
     assert mask.any() and inputs['image_grid_thw'].shape == (3,3)
+
+
+def test_no_qwen_encoder_has_no_qwen_parameters_and_uses_navigation_speed():
+    torch.manual_seed(3)
+    encoder = HiddenIntentEncoder(12, 16, 3, 4, use_qwen=False)
+    assert not hasattr(encoder, 'adapter') and not hasattr(encoder, 'cross_attention')
+    command = torch.tensor([[0.,0.,0.,1.,0.,0.], [0.,1.,0.,0.,0.,0.]])
+    result = encoder(None, None, None, command, torch.tensor([3., 3.]))
+    assert result.shape == (2,3,16)
+    assert not torch.allclose(result[0], result[1])
+    assert not torch.allclose(result[:,0], result[:,1])
+    result.sum().backward()
+    # Every remaining parameter is used, so DDP without find_unused_parameters is safe.
+    assert all(p.grad is not None for p in encoder.parameters())

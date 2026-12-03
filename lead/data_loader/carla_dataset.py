@@ -105,7 +105,8 @@ class CARLAData(Dataset):
         start_loading_time = time.time()
         data = {}
         if ((getattr(self.config, "use_semantic_intent_planner", False)
-                 or getattr(self.config, "use_hidden_intent_planner", False))
+                 or (getattr(self.config, "use_hidden_intent_planner", False)
+                     and not getattr(self.config, "hidden_intent_no_qwen", False)))
                 and not self.build_cache and not self.build_buckets):
             # The HF service reads the original JPEG used by the reviewed P7
             # probe; LEAD's augmented RGB tensor is not a VQA input.

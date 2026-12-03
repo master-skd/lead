@@ -48,6 +48,9 @@ class PlanningDecoder(nn.Module):
             and not self.config.joint_scorer_replaces_conf
         ):
             raise ValueError("Single-path hidden intent requires original single route/speed heads without scorer")
+        if getattr(self.config, "hidden_intent_no_qwen", False) and not (
+                self.hidden_intent_mode and not self.hidden_single_path):
+            raise ValueError("hidden_intent_no_qwen ablates the K-mode hidden planner only")
         self.semantic_intent_mode = (self.hidden_intent_mode and not self.hidden_single_path) or bool(
             getattr(self.config, "use_semantic_intent_planner", False))
         if self.semantic_intent_mode and not (
@@ -115,6 +118,7 @@ class PlanningDecoder(nn.Module):
                         self.hidden_intent_encoder = HiddenIntentEncoder(
                             self.config.qwendrive_hidden_dim, D, self.K,
                             self.config.hidden_intent_attention_heads,
+                            use_qwen=not getattr(self.config, "hidden_intent_no_qwen", False),
                         )
                     else:
                         self.semantic_intent_encoder = SemanticIntentEncoder(D)
@@ -236,11 +240,13 @@ class PlanningDecoder(nn.Module):
                         raise ValueError("P7 training requires at least one valid intent per sample")
                     raise ValueError("P7 inference requires an explicit fallback for empty intent samples")
                 if getattr(self, "hidden_intent_mode", False):
+                    if self.hidden_intent_encoder.use_qwen:
+                        qwen = [data[key].to(query_in.device)
+                                for key in ("qwen_hidden", "qwen_token_mask", "qwen_view_ids")]
+                    else:
+                        qwen = [None, None, None]
                     a_embed = self.hidden_intent_encoder(
-                        data["qwen_hidden"].to(query_in.device),
-                        data["qwen_token_mask"].to(query_in.device),
-                        data["qwen_view_ids"].to(query_in.device),
-                        data["command"].to(query_in.device), data["speed"].to(query_in.device),
+                        *qwen, data["command"].to(query_in.device), data["speed"].to(query_in.device),
                     )
                 else:
                     a_embed = self.semantic_intent_encoder(

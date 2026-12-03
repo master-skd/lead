@@ -112,7 +112,8 @@ class SensorAgent(BaseAgent, autonomous_agent.AutonomousAgent):
             )
 
         self.p8_hidden = None
-        if self.training_config.use_hidden_intent_planner:
+        if (self.training_config.use_hidden_intent_planner
+                and not getattr(self.training_config, "hidden_intent_no_qwen", False)):
             if self.vlm_client is not None or len(self.closed_loop_inference.nets) != 1:
                 raise ValueError("P8 closed loop requires one hidden planner and no P6 VLM head")
             from lead.inference.qwendrive_hidden_client import QwenDriveHiddenClient
